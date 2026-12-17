@@ -1,0 +1,78 @@
+name: Build
+
+# Every push and pull request builds the pinned commit and uploads the zip as an artifact; a v* tag
+# also publishes it as a release. Weekly, a canary builds librempeg's master to catch breakage early
+# (artifact only, never published).
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'librempeg branch, tag or commit (empty: the pinned LIBREMPEG_COMMIT)'
+        required: false
+        default: ''
+  schedule:
+    - cron: '17 4 * * 1'   # Mondays 04:17 UTC
+
+permissions:
+  contents: write
+
+jobs:
+  win64:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: false
+          path-type: inherit   # keeps MSVC's cl/link from msvc-dev-cmd on PATH
+          install: make diffutils pkgconf nasm zip git
+
+      - name: Build librempeg (shared, trimmed)
+        id: build
+        shell: msys2 {0}
+        env:
+          # the canary builds master; a manual run may name a ref; otherwise the pin
+          LIBREMPEG_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
+        run: |
+          # msys's /usr/bin/link would shadow MSVC's link.exe
+          rm -f /usr/bin/link.exe
+          /usr/bin/bash ./build.sh   # not via PATH: an inherited one may find WSL's bash.exe
+
+      - name: Checksum
+        id: sum
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
+          $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          "$sha  $($zip.Name)" | Set-Content -NoNewline "$($zip.FullName).sha256"
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "File: $($zip.Name) ($($zip.Length) bytes)  SHA-256: $sha" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+
+      - name: Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(tr -d ' \r\n' < LIBREMPEG_COMMIT)
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.zip.sha256 \
+            --title "$GITHUB_REF_NAME" \
+            --notes "librempeg ${commit} (https://github.com/librempeg/librempeg/commit/${commit}), win64 shared DLLs + MSVC import libs + headers, trimmed configure (see build.sh). GPL-3.0-or-later. SHA-256: ${{ steps.sum.outputs.sha }}"
