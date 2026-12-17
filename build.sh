@@ -25,12 +25,22 @@ if [ -d "$src/.git" ]; then
     if [ -z "${LIBREMPEG_REF:-}" ] && [ "$got" != "$commit" ]; then echo "source is at $got, pinned $commit" >&2; exit 1; fi
     commit="$got"
 fi
-name="librempeg-${commit:0:10}-win64-shared"
+# the source edits below are applied for the build and undone after
+if [ -d "$src/.git" ]; then trap 'git -C "$src" checkout -- .' EXIT; fi
+
+# patches/*.patch: fixes not yet in librempeg (each skipped once the source already has it)
+applied=""
+for p in "$here"/patches/*.patch; do
+    [ -f "$p" ] || continue
+    if git -C "$src" apply --reverse --check "$p" 2>/dev/null; then echo "already in the source: $(basename "$p")"; continue; fi
+    git -C "$src" apply "$p"
+    applied="$applied $(basename "$p")"
+done
+name="librempeg-${commit:0:10}${applied:+-patched}-win64-shared"
 
 # configure finds MSVC by its banner starting with "Microsoft", which a non-English cl does not print
 # (VSLANG=1033 does nothing without the English language pack): the same fix as vcpkg's ffmpeg
-# port (0046-fix-msvc-detection.patch), applied for the build and undone after
-if [ -d "$src/.git" ]; then trap 'git -C "$src" checkout -- configure' EXIT; fi
+# port (0046-fix-msvc-detection.patch)
 sed -i 's/grep -q ^Microsoft/grep -qi Microsoft/g; s/grep ^Microsoft/grep -i Microsoft/g' "$src/configure"
 # libavfilter declares no dependency on libavutil (and libavcodec only on libavfilter), so their
 # DLLs would not link avutil: a .so tolerates the undefined symbols, a Windows DLL does not
@@ -77,10 +87,12 @@ cp "$stage"/lib/*.lib "$pkg/lib/" 2>/dev/null || true
 cp -r "$stage"/include/* "$pkg/include/"
 cp "$src/COPYING.GPLv3" "$pkg/LICENSE.txt"
 cp "$src/LICENSE.md" "$pkg/LICENSE-librempeg.md"
+[ -z "$applied" ] || cp -r "$here/patches" "$pkg/"
 {
     echo "librempeg (https://github.com/librempeg/librempeg), commit $commit"
     echo "Unofficial build: https://github.com/Kenshin9977/librempeg-windows-builds"
-    echo "Licence: GPL-3.0-or-later (LICENSE.txt). Source: the commit above."
+    echo "Licence: GPL-3.0-or-later (LICENSE.txt). Source: the commit above${applied:+, plus the patches in patches/}."
+    [ -n "$applied" ] && echo "Patches:$applied"
     echo
     echo "configure:"
     sed -n 's/^FFMPEG_CONFIGURATION=//p; s/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$build/config.h" | head -1
