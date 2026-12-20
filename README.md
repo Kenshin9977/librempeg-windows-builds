@@ -6,7 +6,7 @@ needs librempeg's decoders that upstream FFmpeg lacks, Bink 2 video (`bink2`) ab
 
 This is not a general-purpose FFmpeg: the build is trimmed to what GrayWolf reads and writes.
 
-Fixes not yet merged in librempeg are applied from `patches/` (each one is skipped once librempeg has it); a patched build is named `librempeg-<commit>-patched-win64-shared.zip` and carries its patches. None at the moment.
+Fixes not yet merged in librempeg are applied from `patches/` (each one is skipped once librempeg has it); a patched build is named `librempeg-<commit>-patched-win64-shared.zip` and carries its patches. Current: Bink 2 slices decoded on several threads, for 4K films.
 
 - In: the Bink, RoQ, Matroska/WebM and MP4 demuxers; the Bink 1, Bink 2, Bink audio, RoQ, VP8,
   H.264, AAC, MP3, Vorbis, Opus and PCM decoders.
