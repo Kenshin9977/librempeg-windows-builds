@@ -51,7 +51,8 @@ mkdir -p "$build" "$stage"
 
 # x265 (HEVC encoder, GPL-2.0-or-later): the release tarball pinned in X265_SOURCE (URL, SHA-256),
 # built with MSVC as a static 10-bit library (Main 10: GrayWolf's HDR10 MP4 of HDR films), linked
-# into avcodec. Its own pkg-config file, with Windows paths cl understands.
+# into avcodec, with the static CRT (/MT) as librempeg's own objects. Its own pkg-config file, with
+# Windows paths cl understands.
 read -r x265_url x265_sha < <(tr -d '\r' < "$here/X265_SOURCE")
 x265_tar="$here/x265-src/$(basename "$x265_url")"
 x265_stage="$here/x265-stage"
@@ -70,7 +71,7 @@ x265_stage_w="$(cygpath -m "$x265_stage" 2>/dev/null || echo "$x265_stage")"
     cmake -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
         -DCMAKE_INSTALL_PREFIX="$x265_stage_w" -DCMAKE_ASM_NASM_COMPILER="$nasm_exe" \
         -DHIGH_BIT_DEPTH=ON -DMAIN12=OFF -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_ASSEMBLY=ON \
-        -DENABLE_HDR10_PLUS=OFF -DENABLE_LIBNUMA=OFF \
+        -DENABLE_HDR10_PLUS=OFF -DENABLE_LIBNUMA=OFF -DSTATIC_LINK_CRT=ON \
         "$(cygpath -m "$here/x265-src/src/source" 2>/dev/null || echo "$here/x265-src/src/source")"
     cmake --build . --config Release
     cmake --install . --config Release
