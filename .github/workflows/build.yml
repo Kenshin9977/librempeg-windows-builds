@@ -97,4 +97,4 @@ jobs:
           commit=$(tr -d ' \r\n' < LIBREMPEG_COMMIT)
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.zip.sha256 \
             --title "$GITHUB_REF_NAME" \
-            --notes "librempeg ${commit} (https://github.com/librempeg/librempeg/commit/${commit}), win64 shared DLLs + MSVC import libs + headers, trimmed configure (see build.sh), with x265 4.1 (10-bit, static, GPL-2.0-or-later) and the NVENC and AMF encoders (nv-codec-headers 12.1.14.1 and AMF 1.5.3 headers, MIT; runtimes from the graphics driver). GPL-3.0-or-later. SHA-256: ${{ steps.sum.outputs.sha }}"
+            --notes "librempeg ${commit} (https://github.com/librempeg/librempeg/commit/${commit}), win64 shared DLLs + MSVC import libs + headers, trimmed configure (see build.sh), with x265 4.1 (10-bit, static, GPL-2.0-or-later) and the NVENC and AMF encoders (nv-codec-headers 13.0.19.1 and AMF 1.5.3 headers, MIT; runtimes from the graphics driver). GPL-3.0-or-later. SHA-256: ${{ steps.sum.outputs.sha }}"

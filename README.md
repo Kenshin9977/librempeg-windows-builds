@@ -13,7 +13,7 @@ Fixes not yet merged in librempeg are applied from `patches/` (each one is skipp
 - Out: the MP4 muxer, AAC, H.264 through Media Foundation (`h264_mf`), MPEG-4 part 2, HEVC
   Main 10 through x265 (`libx265`, 10-bit only), and HEVC and H.264 on the GPU through NVIDIA NVENC
   (`hevc_nvenc`, `h264_nvenc`) and AMD AMF (`hevc_amf`, `h264_amf`) encoders. The GPU encoders need the
-  graphics driver's runtime at run time (NVIDIA 531.61 or newer for NVENC; a recent AMD driver for AMF); without it they fail to open and a caller falls back to another encoder.
+  graphics driver's runtime at run time (NVIDIA 570 or newer for NVENC; a recent AMD driver for AMF); without it they fail to open and a caller falls back to another encoder.
 - Libraries: `avcodec`, `avformat`, `avutil`, `swscale`. No programs, no network.
 
 ## What a release holds
