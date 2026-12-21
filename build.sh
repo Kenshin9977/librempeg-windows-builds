@@ -96,12 +96,39 @@ export PKG_CONFIG_PATH="$x265_stage/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG
 ls "$x265_stage/lib" "$x265_stage/include"
 pkg-config --print-errors --cflags --libs x265
 
+# GPU encoders' headers (MIT, header-only; the DLLs come with the user's graphics driver and are
+# loaded at run time): NVIDIA's nv-codec-headers (NVENC) and AMD's AMF headers, release tarballs
+# pinned in NVCODEC_SOURCE and AMF_SOURCE (URL, SHA-256)
+fetch_pinned() {   # <pin file> <dir>: downloads, checks and unpacks the tarball into <dir>
+    local url sha tar
+    read -r url sha < <(tr -d '\r' < "$1")
+    tar="$here/hw-src/$(basename "$url")"
+    mkdir -p "$here/hw-src"
+    [ -f "$tar" ] || curl -fsSL -o "$tar" "$url"
+    echo "$sha  $tar" | sha256sum -c - >&2
+    rm -rf "$2"; mkdir -p "$2"
+    tar xzf "$tar" -C "$2" --strip-components=1
+    echo "$url (SHA-256 $sha)"
+}
+nv_src="$here/hw-src/nv-codec-headers"
+amf_src="$here/hw-src/amf"
+nv_stage="$here/hw-stage"
+nv_ref="$(fetch_pinned "$here/NVCODEC_SOURCE" "$nv_src")"
+amf_ref="$(fetch_pinned "$here/AMF_SOURCE" "$amf_src")"
+rm -rf "$nv_stage"
+make -C "$nv_src" install PREFIX="$nv_stage"
+export PKG_CONFIG_PATH="$nv_stage/lib/pkgconfig:$PKG_CONFIG_PATH"
+pkg-config --print-errors --modversion ffnvcodec
+grep 'define AMF_VERSION_' "$amf_src/AMF/core/Version.h"
+amf_inc_w="$(cygpath -m "$amf_src" 2>/dev/null || echo "$amf_src")"
+
 cd "$build"
 
 # What GrayWolf's video preview reads and writes (VideoMedia.cpp): Bink 1/2, RoQ, WebM/Matroska and
 # MP4 in; MP4 (H.264 through Media Foundation, else MPEG-4 part 2; HEVC Main 10 through x265 for HDR
-# films; AAC) out. No programs, no network, no libavdevice, nothing autodetected. librempeg's
-# libavcodec needs libavfilter (the library; its filters stay off).
+# films; HEVC and H.264 through NVENC and AMF on GPUs that have them; AAC) out. No programs, no
+# network, no libavdevice, nothing autodetected. librempeg's libavcodec needs libavfilter (the
+# library; its filters stay off).
 /usr/bin/sh "$src/configure" \
     --toolchain=msvc --arch=x86_64 --target-os=win64 \
     --prefix="$(cygpath -m "$stage" 2>/dev/null || echo "$stage")" \
@@ -110,13 +137,15 @@ cd "$build"
     --disable-programs --disable-doc --disable-network --disable-autodetect \
     --disable-avdevice \
     --enable-mediafoundation \
+    --enable-ffnvcodec --enable-nvenc --enable-amf \
+    --extra-cflags="-I$amf_inc_w" \
     --disable-everything \
     --enable-avfilter --enable-avcodec --enable-avformat \
     --enable-protocol=file \
     --enable-demuxer=bink,roq,matroska,mov \
     --enable-decoder=bink,bink2,binkaudio_dct,binkaudio_rdft,roq,roq_dpcm,vp8,h264,aac,mp3float,mp3,vorbis,opus,pcm_s16le \
     --enable-parser=h264,aac,vp8,mpegaudio,vorbis,opus \
-    --enable-encoder=aac,h264_mf,mpeg4,libx265 \
+    --enable-encoder=aac,h264_mf,mpeg4,libx265,hevc_nvenc,h264_nvenc,hevc_amf,h264_amf \
     --enable-muxer=mp4 \
     --enable-bsf=aac_adtstoasc \
     --enable-swscale \
@@ -138,12 +167,18 @@ cp -r "$stage"/include/* "$pkg/include/"
 cp "$src/COPYING.GPLv3" "$pkg/LICENSE.txt"
 cp "$src/LICENSE.md" "$pkg/LICENSE-librempeg.md"
 cp "$here/x265-src/src/COPYING" "$pkg/LICENSE-x265.txt"
+# the two header sets carry their MIT notices in each header, no licence file
+sed -n '1,/\*\//p' "$nv_src/include/ffnvcodec/nvEncodeAPI.h" > "$pkg/LICENSE-nv-codec-headers.txt"
+sed -n '1,/THE SOFTWARE\.$/p' "$amf_src/AMF/core/Version.h" > "$pkg/LICENSE-AMF.txt"
 [ -z "$applied" ] || cp -r "$here/patches" "$pkg/"
 {
     echo "librempeg (https://github.com/librempeg/librempeg), commit $commit"
     echo "Unofficial build: https://github.com/Kenshin9977/librempeg-windows-builds"
     echo "Licence: GPL-3.0-or-later (LICENSE.txt). Source: the commit above${applied:+, plus the patches in patches/}."
     echo "x265 (GPL-2.0-or-later, LICENSE-x265.txt), static 10-bit (Main 10), linked into avcodec: $x265_url (SHA-256 $x265_sha)"
+    echo "NVENC: nv-codec-headers (MIT, LICENSE-nv-codec-headers.txt): $nv_ref"
+    echo "AMF: AMD AMF headers (MIT, LICENSE-AMF.txt): $amf_ref"
+    echo "(header-only: the NVENC and AMF runtimes are the graphics driver's DLLs, loaded at run time)"
     [ -n "$applied" ] && echo "Patches:$applied"
     echo
     echo "configure:"
