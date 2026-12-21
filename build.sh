@@ -61,6 +61,8 @@ echo "$x265_sha  $x265_tar" | sha256sum -c -
 rm -rf "$here/x265-src/src" "$here/x265-build" "$x265_stage"
 mkdir -p "$here/x265-src/src" "$here/x265-build"
 tar xzf "$x265_tar" -C "$here/x265-src/src" --strip-components=1
+# CMake 4 refuses the OLD behaviour x265 4.1 asks of two policies (CMP0025, CMP0054): NEW instead
+sed -i 's/cmake_policy(SET CMP0025 OLD)/cmake_policy(SET CMP0025 NEW)/; s/cmake_policy(SET CMP0054 OLD)/cmake_policy(SET CMP0054 NEW)/' "$here/x265-src/src/source/CMakeLists.txt"
 nasm_exe="$(cygpath -m "$(command -v nasm)" 2>/dev/null || command -v nasm)"
 x265_stage_w="$(cygpath -m "$x265_stage" 2>/dev/null || echo "$x265_stage")"
 (
