@@ -3,7 +3,7 @@
 # them (DLLs, MSVC import libs, headers, licence, source reference) into dist/<name>.zip.
 #
 # Needs: an MSVC x64 environment (cl, link, lib on PATH: vcvars64.bat / msvc-dev-cmd), an MSYS2
-# shell with make + diffutils + pkg-config, nasm, git, zip or 7z.
+# shell with make + diffutils + pkg-config, nasm, git, curl, zip or 7z, and CMake (for x265).
 # Usage: ./build.sh [<librempeg source dir>]   (default: clones the commit in LIBREMPEG_COMMIT)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -48,16 +48,60 @@ grep -q '^avfilter_deps=' "$src/configure" || sed -i '/^avfilter_suggest=/i avfi
 
 rm -rf "$build" "$stage"
 mkdir -p "$build" "$stage"
+
+# x265 (HEVC encoder, GPL-2.0-or-later): the release tarball pinned in X265_SOURCE (URL, SHA-256),
+# built with MSVC as a static 10-bit library (Main 10: GrayWolf's HDR10 MP4 of HDR films), linked
+# into avcodec. Its own pkg-config file, with Windows paths cl understands.
+read -r x265_url x265_sha < <(tr -d '\r' < "$here/X265_SOURCE")
+x265_tar="$here/x265-src/$(basename "$x265_url")"
+x265_stage="$here/x265-stage"
+mkdir -p "$here/x265-src"
+[ -f "$x265_tar" ] || curl -fsSL -o "$x265_tar" "$x265_url"
+echo "$x265_sha  $x265_tar" | sha256sum -c -
+rm -rf "$here/x265-src/src" "$here/x265-build" "$x265_stage"
+mkdir -p "$here/x265-src/src" "$here/x265-build"
+tar xzf "$x265_tar" -C "$here/x265-src/src" --strip-components=1
+nasm_exe="$(cygpath -m "$(command -v nasm)" 2>/dev/null || command -v nasm)"
+x265_stage_w="$(cygpath -m "$x265_stage" 2>/dev/null || echo "$x265_stage")"
+(
+    cd "$here/x265-build"
+    cmake -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+        -DCMAKE_INSTALL_PREFIX="$x265_stage_w" -DCMAKE_ASM_NASM_COMPILER="$nasm_exe" \
+        -DHIGH_BIT_DEPTH=ON -DMAIN12=OFF -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_ASSEMBLY=ON \
+        -DENABLE_HDR10_PLUS=OFF -DENABLE_LIBNUMA=OFF \
+        "$(cygpath -m "$here/x265-src/src/source" 2>/dev/null || echo "$here/x265-src/src/source")"
+    cmake --build . --config Release
+    cmake --install . --config Release
+)
+# MSVC names it x265-static.lib; configure links -lx265 (x265.lib)
+[ -f "$x265_stage/lib/x265.lib" ] || cp "$x265_stage/lib/x265-static.lib" "$x265_stage/lib/x265.lib"
+x265_ver="$(sed -n 's/^#define X265_BUILD \([0-9]*\).*/\1/p' "$x265_stage/include/x265_config.h")"
+mkdir -p "$x265_stage/lib/pkgconfig"
+cat > "$x265_stage/lib/pkgconfig/x265.pc" <<EOF
+prefix=$x265_stage_w
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+
+Name: x265
+Description: H.265/HEVC video encoder (10-bit, static)
+Version: $(basename "$x265_url" .tar.gz | sed 's/^x265_//')
+Libs: -L\${libdir} -lx265
+Cflags: -I\${includedir}
+EOF
+echo "x265 build $x265_ver in $x265_stage"
+export PKG_CONFIG_PATH="$x265_stage/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
 cd "$build"
 
 # What GrayWolf's video preview reads and writes (VideoMedia.cpp): Bink 1/2, RoQ, WebM/Matroska and
-# MP4 in; MP4 (H.264 through Media Foundation, else MPEG-4 part 2; AAC) out. No programs, no
-# network, no libavdevice, nothing autodetected. librempeg's libavcodec needs libavfilter (the library;
-# its filters stay off).
+# MP4 in; MP4 (H.264 through Media Foundation, else MPEG-4 part 2; HEVC Main 10 through x265 for HDR
+# films; AAC) out. No programs, no network, no libavdevice, nothing autodetected. librempeg's
+# libavcodec needs libavfilter (the library; its filters stay off).
 /usr/bin/sh "$src/configure" \
     --toolchain=msvc --arch=x86_64 --target-os=win64 \
     --prefix="$(cygpath -m "$stage" 2>/dev/null || echo "$stage")" \
     --enable-shared --disable-static \
+    --enable-gpl --enable-libx265 \
     --disable-programs --disable-doc --disable-network --disable-autodetect \
     --disable-avdevice \
     --enable-mediafoundation \
@@ -67,7 +111,7 @@ cd "$build"
     --enable-demuxer=bink,roq,matroska,mov \
     --enable-decoder=bink,bink2,binkaudio_dct,binkaudio_rdft,roq,roq_dpcm,vp8,h264,aac,mp3float,mp3,vorbis,opus,pcm_s16le \
     --enable-parser=h264,aac,vp8,mpegaudio,vorbis,opus \
-    --enable-encoder=aac,h264_mf,mpeg4 \
+    --enable-encoder=aac,h264_mf,mpeg4,libx265 \
     --enable-muxer=mp4 \
     --enable-bsf=aac_adtstoasc \
     --enable-swscale
@@ -87,11 +131,13 @@ cp "$stage"/lib/*.lib "$pkg/lib/" 2>/dev/null || true
 cp -r "$stage"/include/* "$pkg/include/"
 cp "$src/COPYING.GPLv3" "$pkg/LICENSE.txt"
 cp "$src/LICENSE.md" "$pkg/LICENSE-librempeg.md"
+cp "$here/x265-src/src/COPYING" "$pkg/LICENSE-x265.txt"
 [ -z "$applied" ] || cp -r "$here/patches" "$pkg/"
 {
     echo "librempeg (https://github.com/librempeg/librempeg), commit $commit"
     echo "Unofficial build: https://github.com/Kenshin9977/librempeg-windows-builds"
     echo "Licence: GPL-3.0-or-later (LICENSE.txt). Source: the commit above${applied:+, plus the patches in patches/}."
+    echo "x265 (GPL-2.0-or-later, LICENSE-x265.txt), static 10-bit (Main 10), linked into avcodec: $x265_url (SHA-256 $x265_sha)"
     [ -n "$applied" ] && echo "Patches:$applied"
     echo
     echo "configure:"

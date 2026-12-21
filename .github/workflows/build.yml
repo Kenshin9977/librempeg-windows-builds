@@ -36,7 +36,7 @@ jobs:
           msystem: MSYS
           update: false
           path-type: inherit   # keeps MSVC's cl/link from msvc-dev-cmd on PATH
-          install: make diffutils pkgconf nasm zip git
+          install: make diffutils pkgconf nasm zip git curl
 
       - name: Build librempeg (shared, trimmed)
         id: build
@@ -48,6 +48,17 @@ jobs:
           # msys's /usr/bin/link would shadow MSVC's link.exe
           rm -f /usr/bin/link.exe
           /usr/bin/bash ./build.sh   # not via PATH: an inherited one may find WSL's bash.exe
+
+      - name: Check libx265 (Main 10) in the package
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
+          $pkg = Join-Path 'dist' $zip.BaseName
+          cl /nologo /I "$pkg/include" check/x265check.c /Fe:check/x265check.exe /link /LIBPATH:"$pkg/lib" avcodec.lib avutil.lib
+          if ($LASTEXITCODE) { exit 1 }
+          $env:PATH = "$((Resolve-Path "$pkg/bin").Path);$env:PATH"
+          ./check/x265check.exe
+          if ($LASTEXITCODE) { exit 1 }
 
       - name: Checksum
         id: sum
@@ -75,4 +86,4 @@ jobs:
           commit=$(tr -d ' \r\n' < LIBREMPEG_COMMIT)
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.zip.sha256 \
             --title "$GITHUB_REF_NAME" \
-            --notes "librempeg ${commit} (https://github.com/librempeg/librempeg/commit/${commit}), win64 shared DLLs + MSVC import libs + headers, trimmed configure (see build.sh). GPL-3.0-or-later. SHA-256: ${{ steps.sum.outputs.sha }}"
+            --notes "librempeg ${commit} (https://github.com/librempeg/librempeg/commit/${commit}), win64 shared DLLs + MSVC import libs + headers, trimmed configure (see build.sh), with x265 4.1 (10-bit, static, GPL-2.0-or-later). GPL-3.0-or-later. SHA-256: ${{ steps.sum.outputs.sha }}"

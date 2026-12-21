@@ -2,3 +2,6 @@
 /build/
 /stage/
 /dist/
+/x265-src/
+/x265-build/
+/x265-stage/
