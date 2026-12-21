@@ -92,6 +92,8 @@ Cflags: -I\${includedir}
 EOF
 echo "x265 build $x265_ver in $x265_stage"
 export PKG_CONFIG_PATH="$x265_stage/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+ls "$x265_stage/lib" "$x265_stage/include"
+pkg-config --print-errors --cflags --libs x265
 
 cd "$build"
 
@@ -116,7 +118,8 @@ cd "$build"
     --enable-encoder=aac,h264_mf,mpeg4,libx265 \
     --enable-muxer=mp4 \
     --enable-bsf=aac_adtstoasc \
-    --enable-swscale
+    --enable-swscale \
+    || { tail -80 ffbuild/config.log; exit 1; }
 
 # MSYS's own shell, explicitly: a minimal MSYS2 (vcpkg's) has no /bin/sh for the shebangs, and an
 # inherited Windows PATH may put a native sh first
