@@ -71,6 +71,17 @@ jobs:
           ./check/hwenccheck.exe
           if ($LASTEXITCODE) { exit 1 }
 
+      - name: Check the WMA decoders and their demuxers are registered
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter *.zip | Select-Object -First 1
+          $pkg = Join-Path 'dist' $zip.BaseName
+          cl /nologo /I "$pkg/include" check/wmacheck.c /Fe:check/wmacheck.exe /link /LIBPATH:"$pkg/lib" avcodec.lib avformat.lib avutil.lib
+          if ($LASTEXITCODE) { exit 1 }
+          $env:PATH = "$((Resolve-Path "$pkg/bin").Path);$env:PATH"
+          ./check/wmacheck.exe
+          if ($LASTEXITCODE) { exit 1 }
+
       - name: Checksum
         id: sum
         shell: pwsh

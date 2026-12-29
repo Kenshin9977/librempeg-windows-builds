@@ -125,7 +125,7 @@ amf_inc_w="$(cygpath -m "$amf_src" 2>/dev/null || echo "$amf_src")"
 cd "$build"
 
 # What GrayWolf's video preview reads and writes (VideoMedia.cpp): Bink 1/2, RoQ, WebM/Matroska and
-# MP4 in; MP4 (H.264 through Media Foundation, else MPEG-4 part 2; HEVC Main 10 through x265 for HDR
+# MP4 in, and WMA sounds (xWMA and WAVE files); MP4 (H.264 through Media Foundation, else MPEG-4 part 2; HEVC Main 10 through x265 for HDR
 # films; HEVC and H.264 through NVENC and AMF on GPUs that have them; AAC) out. No programs, no
 # network, no libavdevice, nothing autodetected. librempeg's libavcodec needs libavfilter (the
 # library; its filters stay off).
@@ -142,8 +142,8 @@ cd "$build"
     --disable-everything \
     --enable-avfilter --enable-avcodec --enable-avformat \
     --enable-protocol=file \
-    --enable-demuxer=bink,roq,matroska,mov \
-    --enable-decoder=bink,bink2,binkaudio_dct,binkaudio_rdft,roq,roq_dpcm,vp8,h264,aac,mp3float,mp3,vorbis,opus,pcm_s16le \
+    --enable-demuxer=bink,roq,matroska,mov,xwma,wav \
+    --enable-decoder=bink,bink2,binkaudio_dct,binkaudio_rdft,roq,roq_dpcm,vp8,h264,aac,mp3float,mp3,vorbis,opus,pcm_s16le,wmav1,wmav2,wmapro,wmalossless \
     --enable-parser=h264,aac,vp8,mpegaudio,vorbis,opus \
     --enable-encoder=aac,h264_mf,mpeg4,libx265,hevc_nvenc,h264_nvenc,hevc_amf,h264_amf \
     --enable-muxer=mp4 \

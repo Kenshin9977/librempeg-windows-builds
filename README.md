@@ -8,8 +8,8 @@ This is not a general-purpose FFmpeg: the build is trimmed to what GrayWolf read
 
 Fixes not yet merged in librempeg are applied from `patches/` (each one is skipped once librempeg has it); a patched build is named `librempeg-<commit>-patched-win64-shared.zip` and carries its patches. Current: Bink 2 slices decoded on several threads, for 4K films (librempeg PR #223); Bink 2 files with header flag 0x4 (KB2m, HDR films: fifth plane, ICtCp chroma order and colour tags, librempeg PR #224); x265 4.1 linked in (10-bit, static) for HEVC Main 10 encoding of HDR films; the NVIDIA NVENC and AMD AMF GPU encoders (HEVC, H.264), from their header-only SDKs.
 
-- In: the Bink, RoQ, Matroska/WebM and MP4 demuxers; the Bink 1, Bink 2, Bink audio, RoQ, VP8,
-  H.264, AAC, MP3, Vorbis, Opus and PCM decoders.
+- In: the Bink, RoQ, Matroska/WebM, MP4, xWMA and WAVE demuxers; the Bink 1, Bink 2, Bink audio, RoQ, VP8,
+  H.264, AAC, MP3, Vorbis, Opus, PCM and WMA (v1, v2, Pro, Lossless) decoders.
 - Out: the MP4 muxer, AAC, H.264 through Media Foundation (`h264_mf`), MPEG-4 part 2, HEVC
   Main 10 through x265 (`libx265`, 10-bit only), and HEVC and H.264 on the GPU through NVIDIA NVENC
   (`hevc_nvenc`, `h264_nvenc`) and AMD AMF (`hevc_amf`, `h264_amf`) encoders. The GPU encoders need the
